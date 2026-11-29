@@ -1,0 +1,387 @@
+// LifePilot AI — Prisma Schema
+// SQLite database for all agent state, life admin data, approvals, and audit
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Users ───────────────────────────────────────────────────────────────────
+
+model User {
+  id        String   @id @default(cuid())
+  name      String   @default("Default User")
+  email     String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  bills          Bill[]
+  subscriptions  Subscription[]
+  reminders      Reminder[]
+  documents      Document[]
+  travelPlans    TravelPlan[]
+  groceryLists   GroceryList[]
+  agentTasks     AgentTask[]
+  approvals      ApprovalRequest[]
+}
+
+// ─── Bills Manager ───────────────────────────────────────────────────────────
+
+model Bill {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id])
+  provider      String
+  invoiceNumber String   @default("")
+  amount        Float
+  currency      String   @default("USD")
+  issueDate     DateTime?
+  dueDate       DateTime?
+  status        String   @default("pending") // pending, paid, overdue, disputed
+  category      String   @default("other")
+  rawText       String   @default("")
+  confidence    Float    @default(0)
+  documentId    String?
+  document      Document? @relation(fields: [documentId], references: [id])
+  idempotencyKey String? @unique
+  flagged       Boolean  @default(false)
+  flagReason    String   @default("")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  reminders     Reminder[]
+
+  @@index([userId, dueDate])
+  @@index([provider, invoiceNumber])
+}
+
+// ─── Subscriptions / Renewals ────────────────────────────────────────────────
+
+model Subscription {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id])
+  provider        String
+  planName        String   @default("")
+  currentPrice    Float
+  previousPrice   Float?
+  currency        String   @default("USD")
+  renewalDate     DateTime?
+  billingCycle    String   @default("monthly") // monthly, yearly, quarterly
+  status          String   @default("active") // active, cancelled, expired, pending_renewal
+  category        String   @default("other")
+  autoRenew       Boolean  @default(true)
+  notes           String   @default("")
+  lastComparedAt  DateTime?
+  documentId      String?
+  document        Document? @relation(fields: [documentId], references: [id])
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  alternatives    AlternativePlan[]
+  reminders       Reminder[]
+
+  @@index([userId, renewalDate])
+  @@index([provider])
+}
+
+model AlternativePlan {
+  id              String       @id @default(cuid())
+  subscriptionId  String
+  subscription    Subscription @relation(fields: [subscriptionId], references: [id])
+  provider        String
+  planName        String
+  price           Float
+  currency        String       @default("USD")
+  features        String       @default("") // JSON string array
+  savings         Float        @default(0)
+  source          String       @default("sandbox") // sandbox, live, user
+  recommended     Boolean      @default(false)
+  createdAt       DateTime     @default(now())
+}
+
+// ─── Reminders ───────────────────────────────────────────────────────────────
+
+model Reminder {
+  id              String       @id @default(cuid())
+  userId          String
+  user            User         @relation(fields: [userId], references: [id])
+  title           String
+  description     String       @default("")
+  dueDate         DateTime
+  status          String       @default("pending") // pending, sent, dismissed, completed
+  priority        String       @default("medium") // low, medium, high, urgent
+  relatedBillId   String?
+  relatedBill     Bill?        @relation(fields: [relatedBillId], references: [id])
+  relatedSubId    String?
+  relatedSub      Subscription? @relation(fields: [relatedSubId], references: [id])
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@index([userId, dueDate])
+  @@index([status])
+}
+
+// ─── Documents ───────────────────────────────────────────────────────────────
+
+model Document {
+  id            String   @id @default(cuid())
+  userId        String?
+  filename      String
+  mimeType      String
+  size          Int      @default(0)
+  storagePath   String   @default("")
+  rawText       String   @default("")
+  extractedData String   @default("") // JSON
+  docType       String   @default("other") // invoice, renewal, form, receipt, travel, other
+  processed     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  bills         Bill[]
+  subscriptions Subscription[]
+  formDrafts    FormDraft[]
+}
+
+// ─── Form Drafts ─────────────────────────────────────────────────────────────
+
+model FormDraft {
+  id            String   @id @default(cuid())
+  documentId    String?
+  document      Document? @relation(fields: [documentId], references: [id])
+  title         String
+  formType      String   @default("general")
+  fields        String   @default("{}") // JSON: { fieldName: { value, confidence, source } }
+  missingFields String   @default("[]") // JSON array of missing field names
+  status        String   @default("draft") // draft, review, completed, submitted
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+// ─── Travel Plans ────────────────────────────────────────────────────────────
+
+model TravelPlan {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id])
+  destination   String
+  departureDate DateTime?
+  returnDate    DateTime?
+  preferences   String   @default("{}") // JSON
+  itinerary     String   @default("{}") // JSON
+  estimatedCost Float    @default(0)
+  currency      String   @default("USD")
+  status        String   @default("planning") // planning, ready, booked, completed, cancelled
+  notes         String   @default("")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([userId])
+}
+
+// ─── Grocery ─────────────────────────────────────────────────────────────────
+
+model GroceryList {
+  id          String        @id @default(cuid())
+  userId      String
+  user        User          @relation(fields: [userId], references: [id])
+  name        String        @default("Shopping List")
+  status      String        @default("active") // active, completed, archived
+  totalEstimate Float       @default(0)
+  currency    String        @default("USD")
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  items       GroceryItem[]
+
+  @@index([userId])
+}
+
+model GroceryItem {
+  id          String      @id @default(cuid())
+  listId      String
+  list        GroceryList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  name        String
+  category    String      @default("other") // produce, dairy, meat, bakery, frozen, beverages, snacks, household, other
+  quantity    Float       @default(1)
+  unit        String      @default("item") // item, kg, lb, liter, oz, pack
+  estimatedPrice Float?
+  checked     Boolean     @default(false)
+  notes       String      @default("")
+  createdAt   DateTime    @default(now())
+
+  @@index([listId])
+}
+
+// ─── Agent Orchestration ─────────────────────────────────────────────────────
+
+model AgentTask {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id])
+  type          String   // bill_processing, renewal_analysis, document_extraction, travel_planning, grocery_planning
+  title         String
+  description   String   @default("")
+  input         String   @default("{}") // JSON
+  status        String   @default("pending") // pending, planning, executing, waiting_approval, completed, failed, cancelled, stopped
+  priority      String   @default("medium")
+  result        String   @default("{}") // JSON
+  error         String   @default("")
+  maxSteps      Int      @default(20)
+  timeoutMs     Int      @default(300000) // 5 minutes
+  startedAt     DateTime?
+  completedAt   DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  runs          AgentRun[]
+  approvals     ApprovalRequest[]
+
+  @@index([userId, status])
+  @@index([status])
+}
+
+model AgentRun {
+  id            String   @id @default(cuid())
+  taskId        String
+  task          AgentTask @relation(fields: [taskId], references: [id])
+  runNumber     Int      @default(1)
+  status        String   @default("running") // running, completed, failed, stopped, timeout
+  currentPhase  String   @default("observe") // observe, plan, validate, execute, verify
+  plan          String   @default("[]") // JSON array of planned steps
+  stepCount     Int      @default(0)
+  maxSteps      Int      @default(20)
+  retryCount    Int      @default(0)
+  maxRetries    Int      @default(3)
+  error         String   @default("")
+  startedAt     DateTime @default(now())
+  completedAt   DateTime?
+
+  steps         AgentStep[]
+  toolExecutions ToolExecution[]
+  auditEvents   AuditEvent[]
+
+  @@index([taskId])
+}
+
+model AgentStep {
+  id            String   @id @default(cuid())
+  runId         String
+  run           AgentRun @relation(fields: [runId], references: [id])
+  stepNumber    Int
+  phase         String   // observe, plan, validate, execute, verify
+  action        String   // Description of what the agent decided to do
+  reasoning     String   @default("") // LLM reasoning
+  toolName      String?
+  toolInput     String   @default("{}") // JSON
+  toolOutput    String   @default("{}") // JSON
+  status        String   @default("pending") // pending, executing, completed, failed, skipped
+  error         String   @default("")
+  durationMs    Int      @default(0)
+  createdAt     DateTime @default(now())
+
+  @@index([runId, stepNumber])
+}
+
+model ToolExecution {
+  id              String   @id @default(cuid())
+  runId           String
+  run             AgentRun @relation(fields: [runId], references: [id])
+  toolName        String
+  toolInput       String   @default("{}") // JSON (sensitive values redacted)
+  toolOutput      String   @default("{}") // JSON
+  status          String   @default("pending") // pending, executing, completed, failed, timeout
+  error           String   @default("")
+  durationMs      Int      @default(0)
+  idempotencyKey  String?
+  permission      String   @default("read") // read, write, approve, execute
+  createdAt       DateTime @default(now())
+
+  @@index([runId])
+  @@index([toolName])
+}
+
+// ─── Approval Engine ─────────────────────────────────────────────────────────
+
+model ApprovalRequest {
+  id              String    @id @default(cuid())
+  taskId          String
+  task            AgentTask @relation(fields: [taskId], references: [id])
+  userId          String
+  user            User      @relation(fields: [userId], references: [id])
+  actionType      String    // payment, subscription_switch, subscription_cancel, booking, form_submit, message_send, purchase
+  actionSummary   String
+  provider        String    @default("")
+  amount          Float?
+  currency        String    @default("USD")
+  actionDate      String    @default("")
+  expectedOutcome String    @default("")
+  risks           String    @default("")
+  reasoning       String    @default("")
+  parameters      String    @default("{}") // JSON — exact action params
+  status          String    @default("pending") // pending, approved, rejected, cancelled, expired
+  decision        String    @default("") // Human's decision reason
+  decidedAt       DateTime?
+  expiresAt       DateTime
+  createdAt       DateTime  @default(now())
+
+  @@index([userId, status])
+  @@index([taskId])
+  @@index([status])
+}
+
+// ─── Audit & Safety ──────────────────────────────────────────────────────────
+
+model AuditEvent {
+  id            String   @id @default(cuid())
+  runId         String?
+  run           AgentRun? @relation(fields: [runId], references: [id])
+  taskId        String?
+  eventType     String   // task_created, plan_generated, tool_called, tool_result, approval_requested, approval_decided, error, safety_event, kill_switch, task_completed
+  severity      String   @default("info") // info, warning, error, critical
+  summary       String
+  details       String   @default("{}") // JSON
+  toolName      String?
+  toolArgs      String   @default("") // Redacted
+  toolResult    String   @default("")
+  trigger       String   @default("") // user, schedule, document, system
+  timestamp     DateTime @default(now())
+
+  @@index([runId])
+  @@index([taskId])
+  @@index([eventType])
+  @@index([timestamp])
+}
+
+model SafetyEvent {
+  id            String   @id @default(cuid())
+  eventType     String   // prompt_injection, unauthorized_action, guardrail_triggered, kill_switch_activated, approval_expired, suspicious_content
+  severity      String   @default("warning") // warning, critical
+  description   String
+  source        String   @default("") // document content, user input, tool result
+  inputSnippet  String   @default("") // Sanitized snippet
+  actionTaken   String   @default("") // blocked, flagged, stopped
+  taskId        String?
+  runId         String?
+  resolved      Boolean  @default(false)
+  timestamp     DateTime @default(now())
+
+  @@index([eventType])
+  @@index([timestamp])
+}
+
+// ─── System Control (Kill Switch) ────────────────────────────────────────────
+
+model SystemControl {
+  id            String   @id @default("global")
+  agentEnabled  Boolean  @default(true)
+  killSwitchOn  Boolean  @default(false)
+  killSwitchAt  DateTime?
+  killSwitchBy  String   @default("")
+  reason        String   @default("")
+  updatedAt     DateTime @updatedAt
+}
