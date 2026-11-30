@@ -131,6 +131,7 @@ model Reminder {
 model Document {
   id            String   @id @default(cuid())
   userId        String?
+  user          User?    @relation(fields: [userId], references: [id])
   filename      String
   mimeType      String
   size          Int      @default(0)

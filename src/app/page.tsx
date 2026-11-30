@@ -1,69 +1,268 @@
-import Image from "next/image";
+'use client';
 
-export default function Home() {
+import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
+import {
+  Activity,
+  ArrowRight,
+  Bot,
+  Calendar,
+  CheckCircle2,
+  Receipt,
+  RefreshCw,
+  ShieldAlert,
+  ShoppingCart,
+  Upload,
+} from 'lucide-react';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { formatCurrency, formatDate, formatDateTime, getStatusColor } from '@/lib/utils';
+
+interface DashboardData {
+  totalTasks: number;
+  activeTasks: number;
+  pendingBills: number;
+  upcomingBills: Array<{
+    id: string;
+    provider: string;
+    amount: number;
+    currency: string;
+    dueDate: string | null;
+    status: string;
+  }>;
+  pendingRenewals: number;
+  pendingApprovals: number;
+  completedRuns: number;
+  recentRuns: Array<{
+    id: string;
+    status: string;
+    stepCount: number;
+    startedAt: string;
+    task: { id: string; title: string; type: string; status: string };
+  }>;
+  upcomingReminders: Array<{
+    id: string;
+    title: string;
+    dueDate: string;
+    priority: string;
+  }>;
+  agentHealth: string;
+}
+
+export default function DashboardPage() {
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const load = async () => {
+    try {
+      const res = await fetch('/api/dashboard');
+      if (res.ok) setData(await res.json());
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    load();
+    const id = setInterval(load, 8000);
+    return () => clearInterval(id);
+  }, []);
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            LifePilot AI Command Dashboard
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+          <p className="text-sm text-slate-500 mt-1">
+            Your Life. Organized. Automated. Safely.
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/bills">
+            <Button variant="outline" size="sm">
+              <Upload className="h-4 w-4" />
+              Upload Bill
+            </Button>
+          </Link>
+          <Link href="/renewals">
+            <Button variant="outline" size="sm">
+              <RefreshCw className="h-4 w-4" />
+              Analyze Renewals
+            </Button>
+          </Link>
+          <Link href="/agent">
+            <Button size="sm">
+              <Bot className="h-4 w-4" />
+              New Agent Task
+            </Button>
+          </Link>
+          <Link href="/grocery">
+            <Button variant="secondary" size="sm">
+              <ShoppingCart className="h-4 w-4" />
+              Grocery List
+            </Button>
+          </Link>
         </div>
-      </main>
+      </div>
+
+      {/* Stat Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-slate-500">Active Agent Tasks</CardTitle>
+            <Activity className="h-4 w-4 text-blue-600" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{loading ? '—' : data?.activeTasks ?? 0}</div>
+            <p className="text-xs text-slate-500 mt-1">
+              {data?.completedRuns ?? 0} completed runs · {data?.totalTasks ?? 0} total
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-slate-500">Pending Bills</CardTitle>
+            <Receipt className="h-4 w-4 text-cyan-600" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{loading ? '—' : data?.pendingBills ?? 0}</div>
+            <p className="text-xs text-slate-500 mt-1">Tracked with due-date reminders</p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-slate-500">Tracked Subscriptions</CardTitle>
+            <RefreshCw className="h-4 w-4 text-indigo-600" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{loading ? '—' : data?.pendingRenewals ?? 0}</div>
+            <p className="text-xs text-slate-500 mt-1">Ready for renewal intelligence</p>
+          </CardContent>
+        </Card>
+
+        <Card className={data?.pendingApprovals ? 'border-amber-300 bg-amber-50/40' : ''}>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-slate-500">Pending Approvals</CardTitle>
+            <ShieldAlert className="h-4 w-4 text-amber-600" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{loading ? '—' : data?.pendingApprovals ?? 0}</div>
+            <Link
+              href="/approvals"
+              className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:underline mt-1"
+            >
+              Review approval queue <ArrowRight className="h-3 w-3" />
+            </Link>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Main Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Recent Agent Runs */}
+        <Card className="lg:col-span-2">
+          <CardHeader className="flex flex-row items-center justify-between">
+            <div>
+              <CardTitle>Recent Agent Executions</CardTitle>
+              <CardDescription>Autonomous multi-step workflows and verification status</CardDescription>
+            </div>
+            <Link href="/monitor">
+              <Button variant="ghost" size="sm">
+                View Monitor <ArrowRight className="h-3.5 w-3.5" />
+              </Button>
+            </Link>
+          </CardHeader>
+          <CardContent>
+            {!data?.recentRuns?.length ? (
+              <div className="text-sm text-slate-500 py-8 text-center">
+                No agent runs yet. Start a task in the Agent Control Center or analyze a renewal!
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {data.recentRuns.map((run) => (
+                  <div
+                    key={run.id}
+                    className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50/60 p-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-medium text-sm text-slate-900 truncate">
+                        {run.task?.title || 'Agent Task'}
+                      </div>
+                      <div className="text-xs text-slate-500 mt-0.5">
+                        {run.task?.type} · {run.stepCount} steps · {formatDateTime(run.startedAt)}
+                      </div>
+                    </div>
+                    <Badge className={getStatusColor(run.task?.status || run.status)}>
+                      {run.task?.status || run.status}
+                    </Badge>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Upcoming Deadlines & Health */}
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                Agent Health
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 text-sm">
+              <div className="flex justify-between">
+                <span className="text-slate-500">Execution Engine</span>
+                <Badge className={data?.agentHealth === 'healthy' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'}>
+                  {data?.agentHealth === 'healthy' ? 'Operational' : 'Halted'}
+                </Badge>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Human Approval Gate</span>
+                <Badge className="bg-blue-100 text-blue-800">Enforced</Badge>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Prompt Guardrails</span>
+                <Badge className="bg-cyan-100 text-cyan-800">Active</Badge>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Calendar className="h-4 w-4 text-blue-600" />
+                Upcoming Deadlines
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {!data?.upcomingBills?.length ? (
+                <div className="text-sm text-slate-500">No upcoming bills due.</div>
+              ) : (
+                <div className="space-y-3">
+                  {data.upcomingBills.map((bill) => (
+                    <div key={bill.id} className="flex items-center justify-between text-sm">
+                      <div>
+                        <div className="font-medium text-slate-900">{bill.provider}</div>
+                        <div className="text-xs text-slate-500">Due {formatDate(bill.dueDate)}</div>
+                      </div>
+                      <div className="font-semibold text-slate-900">
+                        {formatCurrency(bill.amount, bill.currency)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
     </div>
   );
 }
